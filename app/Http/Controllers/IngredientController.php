@@ -174,7 +174,7 @@ class IngredientController extends Controller
             ]);
 
             // Catat ke ProcurementRequest dengan status 'selesai' agar terekap sempurna
-            ProcurementRequest::create([
+            $directProcurement = ProcurementRequest::create([
                 'request_code' => $reqCode,
                 'ingredient_id' => $ingredient->id,
                 'user_id' => $request->user()->id,
@@ -197,13 +197,25 @@ class IngredientController extends Controller
                 'stock_movement_id' => $stockMovement->id,
             ]);
 
-            Notification::create([
+            $notifService = app(\App\Services\NotificationService::class);
+            $notifService->createNotification([
                 'type' => 'stock_restocked',
                 'title' => "Penerimaan Bahan Langsung: {$ingredient->name}",
                 'message' => "Sebanyak {$qty} {$ingredient->unit?->symbol} '{$ingredient->name}' berhasil diterima dari {$validated['supplier_name']}. Stok bertambah menjadi {$stockAfter} {$ingredient->unit?->symbol}.",
                 'ingredient_id' => $ingredient->id,
+                'procurement_request_id' => $directProcurement->id,
+                'metadata' => [
+                    'reference_type' => 'batch',
+                    'batch_code' => $directProcurement->invoice_number ?: $directProcurement->request_code,
+                    'expiry_date' => $directProcurement->expiry_date?->toDateString(),
+                    'ingredient_name' => $ingredient->name,
+                ],
                 'is_read' => false,
             ]);
+
+            if ($directProcurement->expiry_date) {
+                $notifService->syncExpiryNotifications();
+            }
 
             return redirect()->route('ingredients.index', ['tab' => 'rekap'])
                 ->with('success', "Penerimaan '{$ingredient->name}' sebanyak {$qty} {$ingredient->unit?->symbol} berhasil disimpan! Stok sistem otomatis diperbarui.");

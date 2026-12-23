@@ -320,17 +320,17 @@ class DatabaseSeeder extends Seeder
         Notification::firstOrCreate(
             ['type' => 'stock_empty', 'ingredient_id' => $ingredients['ING-008']->id],
             [
-                'title' => 'Stok Habis: Biji Kopi Robusta',
-                'message' => 'Stok Biji Kopi Robusta Dampit telah habis (0 g). Harap segera hubungi supplier.',
+                'title' => 'Stok Biji Kopi Robusta Dampit habis',
+                'message' => 'Sisa 0 g (Batas aman: 1.500 g)',
                 'is_read' => false,
             ]
         );
 
         Notification::firstOrCreate(
-            ['type' => 'stock_low', 'ingredient_id' => $ingredients['ING-006']->id],
+            ['type' => 'almost_empty', 'ingredient_id' => $ingredients['ING-006']->id],
             [
-                'title' => 'Peringatan: Bubuk Matcha Menipis',
-                'message' => 'Stok Bubuk Matcha Uji tersisa 350 g (batas aman: 500 g).',
+                'title' => 'Bubuk Matcha Uji Premium hampir habis',
+                'message' => 'Tersisa 350 g (Batas aman: 500 g)',
                 'is_read' => false,
             ]
         );
@@ -338,8 +338,8 @@ class DatabaseSeeder extends Seeder
         Notification::firstOrCreate(
             ['type' => 'stock_low', 'ingredient_id' => $ingredients['ING-005']->id],
             [
-                'title' => 'Peringatan: Sirup Caramel Menipis',
-                'message' => 'Stok Sirup Caramel Artisan tersisa 800 ml (batas aman: 1.000 ml).',
+                'title' => 'Stok Sirup Caramel Artisan mulai menipis',
+                'message' => 'Sisa 800 ml (Batas aman: 1.000 ml)',
                 'is_read' => false,
             ]
         );

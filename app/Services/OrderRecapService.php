@@ -365,22 +365,60 @@ class OrderRecapService
                     'notes' => "Pengurangan bahan otomatis untuk rekap {$orderRecap->transaction_code}",
                 ]);
 
-                // Periksa apakah stok menjadi menipis atau habis untuk membuat notifikasi
+                // Periksa apakah stok menjadi menipis, hampir habis, atau habis untuk membuat notifikasi
+                $unitSymbol = $ingredient->unit?->symbol ?? 'unit';
+                $minStock = (float) $ingredient->min_stock;
+                $stockFmt = NotificationService::formatNumber($stockAfter);
+                $minFmt = NotificationService::formatNumber($minStock);
+                $notifService = app(NotificationService::class);
+
                 if ($stockAfter <= 0) {
-                    Notification::create([
+                    $notifService->createNotification([
                         'type' => 'stock_empty',
-                        'title' => 'Stok Habis!',
-                        'message' => "Stok {$ingredient->name} telah habis (0 {$ingredient->unit?->symbol}) setelah transaksi {$orderRecap->transaction_code}.",
+                        'title' => "Stok {$ingredient->name} habis",
+                        'message' => "Sisa 0 {$unitSymbol} (Batas aman: {$minFmt} {$unitSymbol})",
                         'ingredient_id' => $ingredient->id,
                         'order_recap_id' => $orderRecap->id,
+                        'metadata' => [
+                            'reference_type' => 'ingredient',
+                            'ingredient_name' => $ingredient->name,
+                            'current_stock' => $stockAfter,
+                            'min_stock' => $minStock,
+                            'unit_symbol' => $unitSymbol,
+                            'transaction_code' => $orderRecap->transaction_code,
+                        ],
                     ]);
-                } elseif ($stockAfter <= (float) $ingredient->min_stock) {
-                    Notification::create([
-                        'type' => 'stock_low',
-                        'title' => 'Peringatan Stok Menipis',
-                        'message' => "Stok {$ingredient->name} tersisa {$stockAfter} {$ingredient->unit?->symbol} (Batas minimum: {$ingredient->min_stock} {$ingredient->unit?->symbol}). Segera lakukan restock.",
+                } elseif ($minStock > 0 && $stockAfter <= ($minStock * 0.4)) {
+                    $notifService->createNotification([
+                        'type' => 'almost_empty',
+                        'title' => "{$ingredient->name} hampir habis",
+                        'message' => "Tersisa {$stockFmt} {$unitSymbol} (Batas aman: {$minFmt} {$unitSymbol})",
                         'ingredient_id' => $ingredient->id,
                         'order_recap_id' => $orderRecap->id,
+                        'metadata' => [
+                            'reference_type' => 'ingredient',
+                            'ingredient_name' => $ingredient->name,
+                            'current_stock' => $stockAfter,
+                            'min_stock' => $minStock,
+                            'unit_symbol' => $unitSymbol,
+                            'transaction_code' => $orderRecap->transaction_code,
+                        ],
+                    ]);
+                } elseif ($stockAfter <= $minStock) {
+                    $notifService->createNotification([
+                        'type' => 'stock_low',
+                        'title' => "Stok {$ingredient->name} mulai menipis",
+                        'message' => "Sisa {$stockFmt} {$unitSymbol} (Batas aman: {$minFmt} {$unitSymbol})",
+                        'ingredient_id' => $ingredient->id,
+                        'order_recap_id' => $orderRecap->id,
+                        'metadata' => [
+                            'reference_type' => 'ingredient',
+                            'ingredient_name' => $ingredient->name,
+                            'current_stock' => $stockAfter,
+                            'min_stock' => $minStock,
+                            'unit_symbol' => $unitSymbol,
+                            'transaction_code' => $orderRecap->transaction_code,
+                        ],
                     ]);
                 }
             }

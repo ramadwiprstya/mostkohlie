@@ -42,15 +42,24 @@ class ProcurementService
             ]);
 
             // Kirim notifikasi ke Owner
-            $qtyFormatted = number_format($request->quantity_requested, 0, ',', '.');
+            $qtyFormatted = NotificationService::formatNumber((float) $request->quantity_requested);
             $unitSymbol = $ingredient->unit?->symbol ?? 'unit';
-            $priorityLabel = ucfirst($request->priority);
 
-            Notification::create([
+            app(NotificationService::class)->createNotification([
                 'type' => 'procurement_requested',
-                'title' => "Request Pengadaan Baru: {$ingredient->name}",
-                'message' => "{$user->name} mengajukan request pengadaan {$qtyFormatted} {$unitSymbol} untuk bahan '{$ingredient->name}'. Prioritas: {$priorityLabel}.",
+                'title' => 'Request pengadaan baru',
+                'message' => "{$user->name} mengajukan {$qtyFormatted} {$unitSymbol} {$ingredient->name}",
                 'ingredient_id' => $ingredient->id,
+                'procurement_request_id' => $request->id,
+                'metadata' => [
+                    'reference_type' => 'procurement_request',
+                    'request_code' => $request->request_code,
+                    'requester_name' => $user->name,
+                    'quantity' => (float) $request->quantity_requested,
+                    'unit_symbol' => $unitSymbol,
+                    'ingredient_name' => $ingredient->name,
+                    'priority' => $request->priority,
+                ],
                 'is_read' => false,
             ]);
 
@@ -77,11 +86,17 @@ class ProcurementService
             $supplier = $request->supplier_name ? " via {$request->supplier_name}" : '';
 
             // Notifikasi persetujuan
-            Notification::create([
+            app(NotificationService::class)->createNotification([
                 'type' => 'procurement_approved',
                 'title' => "Request Disetujui: {$ingredient->name}",
                 'message' => "Request pengadaan '{$ingredient->name}' telah disetujui Owner dan sedang diproses ke supplier{$supplier}.",
                 'ingredient_id' => $ingredient->id,
+                'procurement_request_id' => $request->id,
+                'metadata' => [
+                    'reference_type' => 'procurement_request',
+                    'request_code' => $request->request_code,
+                    'ingredient_name' => $ingredient->name,
+                ],
                 'is_read' => false,
             ]);
 
@@ -104,11 +119,17 @@ class ProcurementService
             $ingredient = $request->ingredient;
 
             // Notifikasi penolakan
-            Notification::create([
+            app(NotificationService::class)->createNotification([
                 'type' => 'procurement_rejected',
                 'title' => "Request Ditolak: {$ingredient->name}",
                 'message' => "Request pengadaan '{$ingredient->name}' ditolak oleh Owner. Alasan: {$rejectionReason}",
                 'ingredient_id' => $ingredient->id,
+                'procurement_request_id' => $request->id,
+                'metadata' => [
+                    'reference_type' => 'procurement_request',
+                    'request_code' => $request->request_code,
+                    'ingredient_name' => $ingredient->name,
+                ],
                 'is_read' => false,
             ]);
 
@@ -172,13 +193,25 @@ class ProcurementService
             $qtyFormatted = number_format($qtyReceived, 0, ',', '.');
             $stockAfterFormatted = number_format($stockAfter, 0, ',', '.');
 
-            Notification::create([
+            $notifService = app(NotificationService::class);
+            $notifService->createNotification([
                 'type' => 'stock_restocked',
                 'title' => "Barang Diterima & Stok Masuk: {$ingredient->name}",
                 'message' => "Sebanyak {$qtyFormatted} {$unitSymbol} {$ingredient->name} telah diterima dan diverifikasi oleh {$receiver->name}. Stok bertambah menjadi {$stockAfterFormatted} {$unitSymbol}.",
                 'ingredient_id' => $ingredient->id,
+                'procurement_request_id' => $request->id,
+                'metadata' => [
+                    'reference_type' => 'batch',
+                    'batch_code' => $request->invoice_number ?: $request->request_code,
+                    'expiry_date' => $request->expiry_date?->toDateString(),
+                    'ingredient_name' => $ingredient->name,
+                ],
                 'is_read' => false,
             ]);
+
+            if ($request->expiry_date) {
+                $notifService->syncExpiryNotifications();
+            }
 
             return $request;
         });

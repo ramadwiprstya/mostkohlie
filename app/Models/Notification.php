@@ -16,6 +16,8 @@ class Notification extends Model
         'message',
         'ingredient_id',
         'order_recap_id',
+        'procurement_request_id',
+        'metadata',
         'is_read',
         'read_at',
     ];
@@ -23,6 +25,7 @@ class Notification extends Model
     protected function casts(): array
     {
         return [
+            'metadata' => 'array',
             'is_read' => 'boolean',
             'read_at' => 'datetime',
         ];
@@ -36,6 +39,11 @@ class Notification extends Model
     public function orderRecap(): BelongsTo
     {
         return $this->belongsTo(OrderRecap::class);
+    }
+
+    public function procurementRequest(): BelongsTo
+    {
+        return $this->belongsTo(ProcurementRequest::class);
     }
 
     public function scopeUnread($query)

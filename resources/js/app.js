@@ -2,6 +2,7 @@ import './bootstrap';
 import Alpine from 'alpinejs';
 import Chart from 'chart.js/auto';
 import { createIcons, icons } from 'lucide';
+import { registerNotificationModule } from './notifications';
 
 window.Alpine = Alpine;
 window.Chart = Chart;
@@ -12,9 +13,16 @@ window.realtimeHeaderClock = function() {
     return {
         dateString: '',
         timeString: '',
+        _timer: null,
         init() {
             this.tick();
-            setInterval(() => this.tick(), 1000);
+            this._timer = setInterval(() => this.tick(), 1000);
+        },
+        destroy() {
+            if (this._timer) {
+                clearInterval(this._timer);
+                this._timer = null;
+            }
         },
         tick() {
             const now = new Date();
@@ -35,6 +43,9 @@ window.realtimeHeaderClock = function() {
         }
     };
 };
+
+// Daftarkan modul sinkronisasi notifikasi tunggal (Widget & Pusat Notifikasi Stok)
+registerNotificationModule(Alpine);
 
 document.addEventListener('DOMContentLoaded', () => {
     window.createIcons();

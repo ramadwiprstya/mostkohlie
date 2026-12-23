@@ -104,11 +104,17 @@ class EmergencyPurchaseService
             $stockMovement->update(['reference_id' => $emergencyPurchase->id]);
 
             // Buat notifikasi untuk Owner
-            Notification::create([
+            app(NotificationService::class)->createNotification([
                 'type' => 'emergency_purchase',
                 'title' => 'Pembelian Darurat: ' . $lockedIngredient->name,
                 'message' => "Barista {$user->name} mencatat pembelian darurat {$qty} {$lockedIngredient->unit?->symbol} di {$data['purchase_location']} senilai Rp " . number_format($amount, 0, ',', '.') . ".",
                 'ingredient_id' => $lockedIngredient->id,
+                'metadata' => [
+                    'reference_type' => 'emergency_purchase',
+                    'emergency_purchase_id' => $emergencyPurchase->id,
+                    'purchase_code' => $emergencyPurchase->purchase_code,
+                    'ingredient_name' => $lockedIngredient->name,
+                ],
             ]);
 
             return $emergencyPurchase;

@@ -50,11 +50,18 @@ class StockService
 
             // Jika sebelumnya habis/kritis dan sekarang aman, buat notifikasi info
             if ($stockBefore <= (float) $lockedIngredient->min_stock && $stockAfter > (float) $lockedIngredient->min_stock) {
-                Notification::create([
+                app(NotificationService::class)->createNotification([
                     'type' => 'stock_restocked',
                     'title' => 'Stok Dipulihkan',
                     'message' => "Stok {$lockedIngredient->name} telah ditambah sebanyak {$quantity} {$lockedIngredient->unit?->symbol}. Status kini AMAN ({$stockAfter} {$lockedIngredient->unit?->symbol}).",
                     'ingredient_id' => $lockedIngredient->id,
+                    'metadata' => [
+                        'reference_type' => 'ingredient',
+                        'ingredient_name' => $lockedIngredient->name,
+                        'current_stock' => $stockAfter,
+                        'min_stock' => (float) $lockedIngredient->min_stock,
+                        'unit_symbol' => $lockedIngredient->unit?->symbol ?? 'unit',
+                    ],
                 ]);
             }
 
@@ -87,7 +94,7 @@ class StockService
             $isIncrease = $diff > 0;
             $movCode = 'MOV-' . Carbon::now()->format('YmdHis') . '-' . strtoupper(Str::random(4));
 
-            return StockMovement::create([
+            $movement = StockMovement::create([
                 'movement_code' => $movCode,
                 'ingredient_id' => $lockedIngredient->id,
                 'type' => $isIncrease ? 'adjustment_in' : 'adjustment_out',
@@ -102,6 +109,60 @@ class StockService
                 'movement_date' => now(),
                 'notes' => "Koreksi stok: {$reason}",
             ]);
+
+            if (!$isIncrease) {
+                $minStock = (float) $lockedIngredient->min_stock;
+                $unitSymbol = $lockedIngredient->unit?->symbol ?? 'unit';
+                $stockFmt = NotificationService::formatNumber($targetStock);
+                $minFmt = NotificationService::formatNumber($minStock);
+                $notifService = app(NotificationService::class);
+
+                if ($targetStock <= 0) {
+                    $notifService->createNotification([
+                        'type' => 'stock_empty',
+                        'title' => "Stok {$lockedIngredient->name} habis",
+                        'message' => "Sisa 0 {$unitSymbol} (Batas aman: {$minFmt} {$unitSymbol})",
+                        'ingredient_id' => $lockedIngredient->id,
+                        'metadata' => [
+                            'reference_type' => 'ingredient',
+                            'ingredient_name' => $lockedIngredient->name,
+                            'current_stock' => $targetStock,
+                            'min_stock' => $minStock,
+                            'unit_symbol' => $unitSymbol,
+                        ],
+                    ]);
+                } elseif ($minStock > 0 && $targetStock <= ($minStock * 0.4)) {
+                    $notifService->createNotification([
+                        'type' => 'almost_empty',
+                        'title' => "{$lockedIngredient->name} hampir habis",
+                        'message' => "Tersisa {$stockFmt} {$unitSymbol} (Batas aman: {$minFmt} {$unitSymbol})",
+                        'ingredient_id' => $lockedIngredient->id,
+                        'metadata' => [
+                            'reference_type' => 'ingredient',
+                            'ingredient_name' => $lockedIngredient->name,
+                            'current_stock' => $targetStock,
+                            'min_stock' => $minStock,
+                            'unit_symbol' => $unitSymbol,
+                        ],
+                    ]);
+                } elseif ($targetStock <= $minStock) {
+                    $notifService->createNotification([
+                        'type' => 'stock_low',
+                        'title' => "Stok {$lockedIngredient->name} mulai menipis",
+                        'message' => "Sisa {$stockFmt} {$unitSymbol} (Batas aman: {$minFmt} {$unitSymbol})",
+                        'ingredient_id' => $lockedIngredient->id,
+                        'metadata' => [
+                            'reference_type' => 'ingredient',
+                            'ingredient_name' => $lockedIngredient->name,
+                            'current_stock' => $targetStock,
+                            'min_stock' => $minStock,
+                            'unit_symbol' => $unitSymbol,
+                        ],
+                    ]);
+                }
+            }
+
+            return $movement;
         });
     }
 }

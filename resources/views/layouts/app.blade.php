@@ -14,6 +14,19 @@
     <!-- Brand Favicon -->
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
 
+    @php
+        $notificationClientConfig = [
+            'feedUrl' => route('notifications.feed'),
+            'indexUrl' => route('notifications.index'),
+            'readUrlTemplate' => str_replace('999999999', '__ID__', route('notifications.read', ['notification' => 999999999])),
+            'readAllUrl' => route('notifications.read-all'),
+            'initialUnreadCount' => \App\Models\Notification::unread()->count(),
+        ];
+    @endphp
+    <script>
+        window.__NOTIFICATION_CONFIG__ = @json($notificationClientConfig);
+    </script>
+
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="h-full flex text-[#24364A] font-sans antialiased bg-[#F4F1EB]" x-data="{ sidebarOpen: false, notificationOpen: false }">
@@ -280,17 +293,17 @@
 
             <!-- Topbar Actions -->
             <div class="flex items-center gap-3">
-                <!-- Notification Bell with Popover -->
-                <div class="relative" x-data="{ open: false }">
-                    <button @click="open = !open" 
+                <!-- Notification Bell with Popover (Shared Single Source of Truth) -->
+                <div class="relative" x-data="notificationWidget()">
+                    <button type="button"
+                            @click="toggle()"
+                            :aria-expanded="open.toString()"
+                            aria-label="Pemberitahuan Stok"
                             class="relative p-2.5 rounded-full text-[#24364A] hover:bg-[#E8E1D6]/50 border border-[#D8CDBD] transition-colors">
                         <i data-lucide="bell" class="w-4 h-4"></i>
-                        @php
-                            $unreadCount = \App\Models\Notification::unread()->count();
-                        @endphp
-                        @if($unreadCount > 0 || $criticalCount > 0)
-                            <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#A65043] ring-2 ring-white"></span>
-                        @endif
+                        <span x-show="$store.notifications.unreadCount > 0"
+                              x-cloak
+                              class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#A65043] ring-2 ring-white"></span>
                     </button>
 
                     <!-- Popover Dropdown -->
@@ -305,50 +318,75 @@
                          class="absolute right-0 mt-2 w-80 sm:w-96 bg-[#FFFDFA] rounded-2xl shadow-xl border border-[#D8CDBD] p-4 z-50"
                          x-cloak>
                         <div class="flex items-center justify-between pb-3 border-b border-[#D8CDBD]">
-                            <h3 class="font-serif font-bold text-sm text-[#24364A]">Pemberitahuan Stok</h3>
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-serif font-bold text-sm text-[#24364A]">Pemberitahuan Stok</h3>
+                                <span x-show="$store.notifications.unreadCount > 0"
+                                      x-text="$store.notifications.unreadCount"
+                                      class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#A65043] text-white leading-none"></span>
+                            </div>
                             <a href="{{ route('notifications.index') }}" class="text-xs text-[#305785] font-bold hover:underline">Lihat Semua</a>
                         </div>
+
                         <div class="divide-y divide-[#D8CDBD]/40 max-h-72 overflow-y-auto mt-2">
-                            <div class="py-2.5 flex items-start gap-3">
-                                <span class="p-1.5 rounded-lg bg-[#FAF0DD] text-[#A16A28] mt-0.5">
-                                    <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-                                </span>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-xs font-bold text-[#24364A]">Stok Susu UHT mulai menipis</p>
-                                    <p class="text-[11px] text-[#70746F]">Sisa 2.400 ml (Batas aman: 3.000 ml)</p>
-                                    <span class="text-[10px] text-slate-400">10 menit lalu</span>
+                            <!-- Loading State -->
+                            <template x-if="$store.notifications.loading && !$store.notifications.initialized">
+                                <div class="py-3 space-y-3">
+                                    <template x-for="n in 3" :key="'skeleton-' + n">
+                                        <div class="flex items-start gap-3 animate-pulse py-1">
+                                            <div class="w-7 h-7 rounded-lg bg-[#E8E1D6] shrink-0 mt-0.5"></div>
+                                            <div class="flex-1 space-y-1.5">
+                                                <div class="h-3 bg-[#E8E1D6] rounded w-3/4"></div>
+                                                <div class="h-2.5 bg-[#E8E1D6]/70 rounded w-full"></div>
+                                                <div class="h-2 bg-[#E8E1D6]/50 rounded w-1/3"></div>
+                                            </div>
+                                        </div>
+                                    </template>
                                 </div>
-                            </div>
-                            <div class="py-2.5 flex items-start gap-3">
-                                <span class="p-1.5 rounded-lg bg-[#F8E8E5] text-[#A65043] mt-0.5">
-                                    <i data-lucide="clock" class="w-4 h-4"></i>
-                                </span>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-xs font-bold text-[#24364A]">Susu UHT mendekati kedaluwarsa</p>
-                                    <p class="text-[11px] text-[#70746F]">Batch #SKD-09 kedaluwarsa dalam 3 hari</p>
-                                    <span class="text-[10px] text-slate-400">25 menit lalu</span>
+                            </template>
+
+                            <!-- Error State -->
+                            <template x-if="!$store.notifications.loading && $store.notifications.error && $store.notifications.items.length === 0">
+                                <div class="py-6 text-center space-y-2">
+                                    <div class="flex justify-center" x-html="$store.notifications.iconByName('AlertTriangle', 'w-7 h-7 text-[#A65043]')"></div>
+                                    <p class="text-xs font-semibold text-[#A65043]" x-text="$store.notifications.error"></p>
+                                    <button type="button"
+                                            @click="$store.notifications.fetchNotifications({ silent: false })"
+                                            class="px-3 py-1.5 rounded-lg border border-[#D8CDBD] text-[11px] font-bold text-[#24364A] hover:bg-[#E8E1D6]/50 transition">
+                                        Coba Lagi
+                                    </button>
                                 </div>
-                            </div>
-                            <div class="py-2.5 flex items-start gap-3">
-                                <span class="p-1.5 rounded-lg bg-[#EAF4EF] text-[#39715A] mt-0.5">
-                                    <i data-lucide="file-plus" class="w-4 h-4"></i>
-                                </span>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-xs font-bold text-[#24364A]">Request pengadaan baru</p>
-                                    <p class="text-[11px] text-[#70746F]">Barista Dimas mengajukan 40L Susu UHT</p>
-                                    <span class="text-[10px] text-slate-400">1 jam lalu</span>
+                            </template>
+
+                            <!-- Empty State -->
+                            <template x-if="!$store.notifications.loading && !$store.notifications.error && $store.notifications.recentItems.length === 0">
+                                <div class="py-8 text-center">
+                                    <div class="flex justify-center mb-2" x-html="$store.notifications.iconByName('BellOff', 'w-7 h-7 text-[#D8CDBD]')"></div>
+                                    <p class="text-xs font-bold text-[#24364A]">Tidak ada pemberitahuan baru</p>
+                                    <p class="text-[11px] text-[#70746F] mt-0.5">Semua notifikasi telah dibaca. Klik "Lihat Semua" untuk riwayat lengkap.</p>
                                 </div>
-                            </div>
-                            <div class="py-2.5 flex items-start gap-3">
-                                <span class="p-1.5 rounded-lg bg-[#FAF0DD] text-[#A16A28] mt-0.5">
-                                    <i data-lucide="alert-circle" class="w-4 h-4"></i>
-                                </span>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-xs font-bold text-[#24364A]">Sirup Butterscotch hampir habis</p>
-                                    <p class="text-[11px] text-[#70746F]">Tersisa 180 ml di bar station</p>
-                                    <span class="text-[10px] text-slate-400">2 jam lalu</span>
-                                </div>
-                            </div>
+                            </template>
+
+                            <!-- Notification Items -->
+                            <template x-for="notif in $store.notifications.recentItems" :key="notif.id">
+                                <button type="button"
+                                        @click="selectNotification(notif)"
+                                        class="w-full text-left py-2.5 px-2 rounded-xl flex items-start gap-3 hover:bg-[#F4F1EB]/70 transition cursor-pointer"
+                                        :class="!notif.isRead ? 'bg-[#305785]/5' : ''">
+                                    <span class="p-1.5 rounded-lg mt-0.5 shrink-0"
+                                          :class="[$store.notifications.typeConfig(notif.type).iconBg, $store.notifications.typeConfig(notif.type).iconText]"
+                                          x-html="$store.notifications.iconSvg(notif.type, 'w-4 h-4')"></span>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex items-center gap-1.5">
+                                            <p class="text-xs font-bold text-[#24364A] truncate" x-text="notif.title"></p>
+                                            <span x-show="!notif.isRead" class="w-1.5 h-1.5 rounded-full bg-[#A65043] shrink-0"></span>
+                                        </div>
+                                        <p class="text-[11px] text-[#70746F] leading-snug mt-0.5" x-text="$store.notifications.descriptionFor(notif)"></p>
+                                        <span class="text-[10px] text-slate-400 mt-0.5 inline-block"
+                                              :title="$store.notifications.fullDateTime(notif.createdAt)"
+                                              x-text="$store.notifications.relativeTime(notif.createdAt)"></span>
+                                    </div>
+                                </button>
+                            </template>
                         </div>
                     </div>
                 </div>
@@ -422,9 +460,16 @@
                 return {
                     dateString: '',
                     timeString: '',
+                    _timer: null,
                     init() {
                         this.tick();
-                        setInterval(() => this.tick(), 1000);
+                        this._timer = setInterval(() => this.tick(), 1000);
+                    },
+                    destroy() {
+                        if (this._timer) {
+                            clearInterval(this._timer);
+                            this._timer = null;
+                        }
                     },
                     tick() {
                         const now = new Date();
