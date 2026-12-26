@@ -28,6 +28,9 @@ class ProcurementService
                 $uniqueCode = 'REQ-' . $datePrefix . '-' . strtoupper(Str::random(5));
             }
 
+            // Prioritas otomatis mengikuti status stok bahan pada Monitoring Stok
+            $autoPriority = ProcurementRequest::priorityFromStockStatus($ingredient->status);
+
             $request = ProcurementRequest::create([
                 'request_code' => $uniqueCode,
                 'ingredient_id' => $ingredient->id,
@@ -36,7 +39,7 @@ class ProcurementService
                 'stock_at_request' => (float) $ingredient->current_stock,
                 'min_stock_at_request' => (float) $ingredient->min_stock,
                 'required_date' => $data['required_date'],
-                'priority' => $data['priority'] ?? 'normal',
+                'priority' => $autoPriority,
                 'reason' => $data['reason'] ?? null,
                 'status' => 'menunggu',
             ]);
@@ -65,6 +68,29 @@ class ProcurementService
 
             return $request;
         });
+    }
+
+    /**
+     * Sinkronkan kolom priority pada request aktif (menunggu/diproses)
+     * agar selalu mengikuti status stok terbaru di Monitoring Stok.
+     */
+    public function syncActivePrioritiesWithStock(): void
+    {
+        $activeRequests = ProcurementRequest::with('ingredient')
+            ->whereIn('status', ['menunggu', 'diproses'])
+            ->get();
+
+        foreach ($activeRequests as $req) {
+            if (!$req->ingredient) {
+                continue;
+            }
+
+            $expectedPriority = ProcurementRequest::priorityFromStockStatus($req->ingredient->status);
+            if ($req->priority !== $expectedPriority) {
+                $req->priority = $expectedPriority;
+                $req->save();
+            }
+        }
     }
 
     /**

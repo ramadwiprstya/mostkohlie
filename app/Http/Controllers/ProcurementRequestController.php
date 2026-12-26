@@ -23,6 +23,9 @@ class ProcurementRequestController extends Controller
      */
     public function index(Request $request)
     {
+        // Sinkronkan prioritas request aktif agar selalu mengikuti status stok terbaru di Monitoring Stok
+        $this->procurementService->syncActivePrioritiesWithStock();
+
         $statusTab = $request->get('tab', 'semua');
         $search = $request->get('search');
 
@@ -150,7 +153,7 @@ class ProcurementRequestController extends Controller
             'ingredient_id' => ['required', 'exists:ingredients,id'],
             'quantity_requested' => ['required', 'numeric', 'gt:0'],
             'required_date' => ['required', 'date'],
-            'priority' => ['required', 'in:tinggi,normal,rendah'],
+            'priority' => ['nullable', 'in:tinggi,normal,rendah'],
             'reason' => ['nullable', 'string', 'max:1000'],
         ], [
             'ingredient_id.required' => 'Bahan baku wajib dipilih.',
@@ -158,7 +161,6 @@ class ProcurementRequestController extends Controller
             'quantity_requested.required' => 'Jumlah kebutuhan wajib diisi.',
             'quantity_requested.gt' => 'Jumlah kebutuhan harus lebih dari 0.',
             'required_date.required' => 'Tanggal kebutuhan wajib diisi.',
-            'priority.required' => 'Prioritas pengadaan wajib ditentukan.',
         ]);
 
         try {

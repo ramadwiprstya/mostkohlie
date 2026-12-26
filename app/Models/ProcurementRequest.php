@@ -36,6 +36,14 @@ class ProcurementRequest extends Model
         'stock_movement_id',
     ];
 
+    protected $appends = [
+        'formatted_quantity_requested',
+        'formatted_quantity_received',
+        'priority_label',
+        'priority_reason',
+        'effective_priority',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -126,12 +134,64 @@ class ProcurementRequest extends Model
         return strtoupper(mb_substr($words[0], 0, 1) . mb_substr($words[1], 0, 1));
     }
 
+    /**
+     * Tentukan prioritas pengadaan otomatis berdasarkan status stok pada Monitoring Stok:
+     * - habis   -> tinggi (Prioritas karena stok habis)
+     * - menipis -> normal (Stok menipis di bawah batas aman)
+     * - aman    -> rendah (Stok masih aman / pengadaan berkala)
+     */
+    public static function priorityFromStockStatus(string $stockStatus): string
+    {
+        return match ($stockStatus) {
+            'habis' => 'tinggi',
+            'menipis' => 'normal',
+            default => 'rendah',
+        };
+    }
+
+    public static function resolvePriorityFromStock(float $currentStock, float $minStock): string
+    {
+        if ($currentStock <= 0) {
+            return 'tinggi';
+        }
+
+        if ($currentStock <= $minStock) {
+            return 'normal';
+        }
+
+        return 'rendah';
+    }
+
+    /**
+     * Prioritas efektif: untuk pengadaan aktif (menunggu/diproses) otomatis mengikuti status stok live di Monitoring Stok.
+     */
+    public function getEffectivePriorityAttribute(): string
+    {
+        if (in_array($this->status, ['menunggu', 'diproses'], true) && $this->ingredient) {
+            return self::priorityFromStockStatus($this->ingredient->status);
+        }
+
+        return $this->priority ?: self::resolvePriorityFromStock(
+            (float) $this->stock_at_request,
+            (float) $this->min_stock_at_request
+        );
+    }
+
     public function getPriorityLabelAttribute(): string
     {
-        return match($this->priority) {
-            'tinggi' => 'Tinggi',
-            'rendah' => 'Rendah',
-            default => 'Normal',
+        return match ($this->effective_priority) {
+            'tinggi' => 'Prioritas (Stok Habis)',
+            'rendah' => 'Rendah (Stok Aman)',
+            default => 'Normal (Stok Menipis)',
+        };
+    }
+
+    public function getPriorityReasonAttribute(): string
+    {
+        return match ($this->effective_priority) {
+            'tinggi' => 'Prioritas karena stok habis',
+            'rendah' => 'Pengadaan berkala karena stok aman',
+            default => 'Perlu pengadaan karena stok menipis',
         };
     }
 

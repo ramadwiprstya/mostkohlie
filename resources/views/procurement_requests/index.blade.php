@@ -128,10 +128,11 @@
                         </strong>
                     </div>
 
-                    <!-- Prioritas -->
+                    <!-- Prioritas (Otomatis dari Status Stok Monitoring) -->
                     <div>
                         <span class="block text-[11px] text-[#70746F]">Prioritas</span>
-                        <strong class="text-xs font-semibold block mt-0.5 {{ $item->priority === 'tinggi' ? 'text-[#A65043]' : ($item->priority === 'rendah' ? 'text-[#39715A]' : 'text-[#70746F]') }}">
+                        <strong class="text-xs font-semibold block mt-0.5 {{ $item->effective_priority === 'tinggi' ? 'text-[#A65043]' : ($item->effective_priority === 'normal' ? 'text-[#A16A28]' : 'text-[#39715A]') }}"
+                                title="{{ $item->priority_reason }}">
                             {{ $item->priority_label }}
                         </strong>
                     </div>
@@ -269,6 +270,11 @@
                         <div class="flex justify-between">
                             <span class="text-[#70746F]">Jumlah Kebutuhan:</span>
                             <strong class="text-[#305785]" x-text="activeItem.formatted_quantity_requested + ' ' + (activeItem.ingredient && activeItem.ingredient.unit ? activeItem.ingredient.unit.symbol : '')"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-[#70746F]">Prioritas:</span>
+                            <strong :class="activeItem.effective_priority === 'tinggi' ? 'text-[#A65043]' : (activeItem.effective_priority === 'normal' ? 'text-[#A16A28]' : 'text-[#39715A]')"
+                                    x-text="activeItem.priority_label"></strong>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-[#70746F]">Diajukan oleh:</span>
@@ -465,7 +471,8 @@
                         </div>
                         <div class="flex justify-between">
                             <span class="text-[#70746F]">Prioritas:</span>
-                            <span class="font-semibold uppercase text-[11px]" x-text="activeItem.priority"></span>
+                            <strong :class="activeItem.effective_priority === 'tinggi' ? 'text-[#A65043]' : (activeItem.effective_priority === 'normal' ? 'text-[#A16A28]' : 'text-[#39715A]')"
+                                    x-text="activeItem.priority_label"></strong>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-[#70746F]">Diajukan oleh:</span>

@@ -182,7 +182,7 @@ class IngredientController extends Controller
                 'stock_at_request' => $stockBefore,
                 'min_stock_at_request' => (float) $ingredient->min_stock,
                 'required_date' => Carbon::now('Asia/Jakarta')->toDateString(),
-                'priority' => 'normal',
+                'priority' => ProcurementRequest::resolvePriorityFromStock($stockBefore, (float) $ingredient->min_stock),
                 'reason' => 'Penerimaan pasokan barang langsung (di luar alur request pengadaan)',
                 'status' => 'selesai',
                 'approved_by' => $request->user()->id,

@@ -293,20 +293,25 @@
                             </div>
                         </div>
 
-                        <!-- Prioritas -->
+                        <!-- Prioritas (Otomatis Mengikuti Status Stok Monitoring) -->
                         <div>
-                            <label class="block text-xs font-semibold text-[#24364A] mb-2">
-                                Prioritas <span class="text-[#A65043]">*</span>
-                            </label>
-                            <select name="priority" 
-                                    x-model="priority" 
-                                    @change="updatePriority()"
-                                    required
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-[#D8CDBD] text-xs sm:text-sm text-[#24364A] bg-[#FFFDFA] focus:outline-none focus:ring-2 focus:ring-[#305785] focus:border-[#305785] transition">
-                                <option value="tinggi" {{ old('priority', 'tinggi') === 'tinggi' ? 'selected' : '' }}>Tinggi</option>
-                                <option value="normal" {{ old('priority') === 'normal' ? 'selected' : '' }}>Normal</option>
-                                <option value="rendah" {{ old('priority') === 'rendah' ? 'selected' : '' }}>Rendah</option>
-                            </select>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="block text-xs font-semibold text-[#24364A]">
+                                    Prioritas
+                                </label>
+                                <span class="text-[10px] font-semibold text-[#70746F]">Otomatis dari Monitoring Stok</span>
+                            </div>
+                            <input type="hidden" name="priority" :value="priority">
+                            <div class="w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between transition"
+                                 :class="priority === 'tinggi' ? 'bg-[#FCEDEB] border-[#F2C0B8] text-[#A65043]' : (priority === 'normal' ? 'bg-[#FAF0DD] border-[#ECDCC7] text-[#A16A28]' : 'bg-[#EAF4EF] border-[#CDE5D8] text-[#39715A]')">
+                                <span class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full shrink-0"
+                                          :class="priority === 'tinggi' ? 'bg-[#A65043]' : (priority === 'normal' ? 'bg-[#A16A28]' : 'bg-[#39715A]')"></span>
+                                    <span x-text="priorityLabel"></span>
+                                </span>
+                                <span class="text-[10px] font-bold uppercase tracking-wider opacity-80" x-text="statusLabel"></span>
+                            </div>
+                            <p class="text-[11px] text-[#70746F] mt-1.5" x-text="priorityReason"></p>
                         </div>
                     </div>
 
@@ -388,7 +393,7 @@
                     <div class="flex items-center justify-between">
                         <span class="text-[#D8CDBD]/80">Prioritas</span>
                         <span class="font-bold" 
-                              :class="priority === 'tinggi' ? 'text-[#FF8A7A]' : (priority === 'rendah' ? 'text-[#8AD1B8]' : 'text-white')"
+                              :class="priority === 'tinggi' ? 'text-[#FF8A7A]' : (priority === 'normal' ? 'text-[#FFD188]' : 'text-[#8AD1B8]')"
                               x-text="priorityLabel"></span>
                     </div>
 
@@ -474,8 +479,9 @@
             stockStatus: 'aman',
             statusLabel: 'Aman',
             quantityRequested: '{{ old('quantity_requested', '') }}',
-            priority: '{{ old('priority', 'tinggi') }}',
-            priorityLabel: 'Tinggi',
+            priority: 'rendah',
+            priorityLabel: 'Rendah (Stok Aman)',
+            priorityReason: 'Pengadaan berkala karena stok aman',
             reason: '{{ old('reason', '') }}',
             isSubmitting: false,
 
@@ -575,11 +581,13 @@
                     this.recMonth = parseInt(opt.getAttribute('data-rec-month') || 40, 10);
                     this.deficit = parseFloat(opt.getAttribute('data-deficit') || 0);
 
-                    // Prioritas otomatis sesuai status stok
-                    if (this.stockStatus === 'habis' || this.stockStatus === 'menipis') {
+                    // Prioritas otomatis selalu mengikuti status stok pada Monitoring Stok
+                    if (this.stockStatus === 'habis') {
                         this.priority = 'tinggi';
-                    } else if (!isInitial) {
+                    } else if (this.stockStatus === 'menipis') {
                         this.priority = 'normal';
+                    } else {
+                        this.priority = 'rendah';
                     }
                     this.updatePriority();
 
@@ -598,11 +606,14 @@
 
             updatePriority() {
                 if (this.priority === 'tinggi') {
-                    this.priorityLabel = 'Tinggi';
-                } else if (this.priority === 'rendah') {
-                    this.priorityLabel = 'Rendah';
+                    this.priorityLabel = 'Prioritas (Stok Habis)';
+                    this.priorityReason = 'Prioritas karena stok habis';
+                } else if (this.priority === 'normal') {
+                    this.priorityLabel = 'Normal (Stok Menipis)';
+                    this.priorityReason = 'Perlu pengadaan karena stok menipis';
                 } else {
-                    this.priorityLabel = 'Normal';
+                    this.priorityLabel = 'Rendah (Stok Aman)';
+                    this.priorityReason = 'Pengadaan berkala karena stok aman';
                 }
             }
         };
